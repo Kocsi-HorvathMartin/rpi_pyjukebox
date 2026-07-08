@@ -1,7 +1,7 @@
 from pathlib import Path
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget,
                              QLabel, QVBoxLayout, QGridLayout,
-                             QPushButton, QStackedWidget)
+                             QPushButton, QStackedWidget, QScrollArea)
 from PyQt5.QtGui import QPixmap
 from PyQt5.QtMultimedia import QMediaContent
 from PyQt5.QtCore import Qt, QUrl
@@ -12,7 +12,22 @@ class AlbumPage(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.parent_window = parent
-        self.track_layout = QGridLayout()
+        
+        # Main layout for the entire page widget
+        self.main_layout = QVBoxLayout(self)
+        self.main_layout.setContentsMargins(0, 0, 0, 0)
+        
+        # Setup Scroll Area
+        self.scroll_area = QScrollArea(self)
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.main_layout.addWidget(self.scroll_area)
+        
+        # Container widget that will hold the tracks layout
+        self.container_widget = QWidget()
+        self.track_layout = QGridLayout(self.container_widget)
+        self.scroll_area.setWidget(self.container_widget)
 
     def initAlbumUI(self):
         self.track_layout.addWidget(self.icon, 0, 0, len(self.tracks), 1)
@@ -21,7 +36,6 @@ class AlbumPage(QWidget):
             self.track_layout.addWidget(label[0], x, 1)
             x += 1
 
-        self.setLayout(self.track_layout)
         self.setStyleSheet("""
             QLabel{
                 font-size: 20px;
@@ -38,7 +52,6 @@ class AlbumPage(QWidget):
             if widget is not None:
                 widget.deleteLater()
             else:
-                # If it's a nested layout
                 child_layout = item.layout()
                 if child_layout is not None:
                     self.clearLayout(child_layout)
@@ -70,14 +83,16 @@ class AlbumPage(QWidget):
                 self.selected_track = len(self.tracks) - 1
                 self.highlightSelectedTrack()
         elif event.key() == Qt.Key.Key_E:
-            selected_file = self.tracks[self.selected_track][1]  # Path object
+            selected_file = self.tracks[self.selected_track][1]
             if selected_file.exists() and selected_file.is_file():
                 url = QUrl.fromLocalFile(str(selected_file))
                 media = QMediaContent(url)
                 self.parent_window.audio_playlist.addMedia(media)
                 print(f"Added to playlist: {selected_file.name}")
 
-                # Auto-play if nothing is playing
+                # --- ADD THIS LINE TO UPDATE THE QUEUE BAR IMMEDIATELY ---
+                self.parent_window.update_queue_preview()
+
                 if self.parent_window.audio_player.state() != self.parent_window.audio_player.PlayingState:
                     if self.parent_window.audio_playlist.currentIndex() == -1:
                         self.parent_window.audio_playlist.setCurrentIndex(0)
@@ -92,14 +107,8 @@ class AlbumPage(QWidget):
         directory = Path(album)
         for file in directory.iterdir():
             if file.is_file():
-                if file.name == "1.png":
-                    self.icon.setPixmap(QPixmap(f"{album}/1.png"))
-                    self.icon.setScaledContents(True)
-                elif file.name == "1.jpg":
-                    self.icon.setPixmap(QPixmap(f"{album}/1.jpg"))
-                    self.icon.setScaledContents(True)
-                elif file.name == "1.jpeg":
-                    self.icon.setPixmap(QPixmap(f"{album}/1.jpeg"))
+                if file.suffix.lower() in ['.jpg', '.png', '.jpeg']:
+                    self.icon.setPixmap(QPixmap(f"{album}/{file.name}"))
                     self.icon.setScaledContents(True)
                 else:
                     labels.append([QLabel(file.name, self), file])
@@ -107,7 +116,10 @@ class AlbumPage(QWidget):
         return labels
     
     def highlightSelectedTrack(self):
-        self.tracks[self.selected_track][0].setStyleSheet("background-color: navy; color: white")
+        selected_label = self.tracks[self.selected_track][0]
+        selected_label.setStyleSheet("background-color: navy; color: white")
+        # Automatically scroll the track view when navigating via keyboard
+        self.scroll_area.ensureWidgetVisible(selected_label)
 
     def dehighlightSelectedTrack(self):
         self.tracks[self.selected_track][0].setStyleSheet("background-color: white; color: black")

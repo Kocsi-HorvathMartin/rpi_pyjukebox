@@ -2,7 +2,7 @@ from pathlib import Path
 import os
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget,
                              QLabel, QVBoxLayout, QGridLayout,
-                             QPushButton, QStackedWidget)
+                             QPushButton, QStackedWidget, QScrollArea)
 from PyQt5.QtGui import QPixmap
 from PyQt5.QtCore import Qt
 
@@ -17,16 +17,27 @@ class MainPage(QWidget):
         self.initUI()
 
     def initUI(self):
-        layout = QGridLayout()
+        # 1. Main layout for the page holds the Scroll Area
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        
+        self.scroll_area = QScrollArea(self)
+        self.scroll_area.setWidgetResizable(True)
+        # Hide scrollbars if you only want keyboard navigation, or leave them visible
+        self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        
+        # 2. Container widget that holds the actual grid items
+        container_widget = QWidget()
+        layout = QGridLayout(container_widget)
+        
         x = 0
         for label in self.parent_window.album_labels:
             icon = QLabel()
-            if os.path.exists(f"{label[1]}/1.png"):
-                icon.setPixmap(QPixmap(f"{label[1]}/1.png"))
-            elif os.path.exists(f"{label[1]}/1.jpg"):
-                icon.setPixmap(QPixmap(f"{label[1]}/1.jpg"))
-            elif os.path.exists(f"{label[1]}/1.jpeg"):
-                icon.setPixmap(QPixmap(f"{label[1]}/1.jpeg"))
+            for file in label[1].iterdir():
+                if file.is_file():
+                    if file.suffix.lower() in ['.jpg', '.png', '.jpeg']:
+                        icon.setPixmap(QPixmap(f"{label[1]}/{file.name}"))
             icon.setScaledContents(True)
             icon.setFixedSize(150, 150)
             self.icon.append(icon)
@@ -34,7 +45,10 @@ class MainPage(QWidget):
             layout.addWidget(label[0], x, 1)
             x += 1
 
-        self.setLayout(layout)
+        # 3. Set the container onto the scroll area, and add scroll area to page
+        self.scroll_area.setWidget(container_widget)
+        main_layout.addWidget(self.scroll_area)
+
         self.setStyleSheet("""
             QLabel{
                 font-size: 20px;
@@ -53,7 +67,6 @@ class MainPage(QWidget):
         return labels
 
     def open_player_page(self):
-        # Switch to the player page in the stacked widget
         self.parent_window.player_page.loadAlbum()
         self.parent_window.stack.setCurrentWidget(self.parent_window.player_page)
 
@@ -84,7 +97,10 @@ class MainPage(QWidget):
             self.open_player_page()
 
     def highlight_selected_album(self):
-        self.parent_window.album_labels[self.parent_window.selected_album][0].setStyleSheet("background-color: navy; color: white")
+        selected_label = self.parent_window.album_labels[self.parent_window.selected_album][0]
+        selected_label.setStyleSheet("background-color: navy; color: white")
+        # Automatically scroll to show the item if it's out of bounds
+        self.scroll_area.ensureWidgetVisible(selected_label)
 
     def dehighlight_selected_album(self):
         self.parent_window.album_labels[self.parent_window.selected_album][0].setStyleSheet("background-color: white; color: black")
